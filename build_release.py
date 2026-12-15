@@ -27,7 +27,7 @@ STORE_EXTS = {
 
 MIT_LICENSE = """MIT License
 
-Copyright (c) 2026 Los Santos FPV Sim Contributors
+Copyright (c) 2026 hambats
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -74,6 +74,8 @@ README_GITHUB = """<p align="center">
 
 # Lester's Revenge — Los Santos FPV Drone Simulator (`v0.1.0`)
 
+**By [@hambats](https://github.com/hambats)** — built on [`dji-goggles3-stereo-3d`](https://github.com/hambats/dji-goggles3-stereo-3d) (true per-eye stereoscopic 3D over USB-C) and [`dji-fpv-remote3-gamepad`](https://github.com/hambats/dji-fpv-remote3-gamepad) (DJI FPV Remote Controller 3 packet decoding & USB gamepad pipeline).
+
 Fly **500 Hz Liftoff Acro**, **Betaflight Acro/Angle**, or **Bomb War + 5-Wave Military Invasion** through Los Santos inside **WebGPU + WebAssembly**, on a standard **PC Monitor** or streamed directly in **Stereoscopic 3D (Half-SBS / VIC 1901)** / **1080p GPU-accelerated 2D** to rooted **DJI Goggles 3** with wireless **DJI FPV RC3**, USB FPV radio transmitters, XInput gamepads, or keyboard controls.
 
 > **Important Legal & Content Notice:** This repository and its GitHub Release ZIP contain **only our original FPV flight physics, Bomb Drone / War Mode overlays, WASM camera/stereo patcher, Rust web server + streaming bridge, pre-bundled `tools/ffmpeg.exe` + `tools/adb.exe`, and Windows Setup GUI**. No copyrighted game engine binaries (`game.wasm`) or Rockstar asset files are included or linked here. You must supply your own compatible `build 8b0b5899ed` data folder locally.
@@ -91,6 +93,7 @@ Fly **500 Hz Liftoff Acro**, **Betaflight Acro/Angle**, or **Bomb War + 5-Wave M
 7. [Part 5 — Modes, Invasion Features & Full Controls](#7-part-5--modes-invasion-features--full-controls)
 8. [Part 6 — Troubleshooting & Clean Reset](#8-part-6--troubleshooting--clean-reset)
 9. [Building From Source](#9-building-from-source)
+10. [Credits & Related DJI Goggles 3 Projects by @hambats](#10-credits--related-dji-goggles-3-projects-by-hambats)
 
 ---
 
@@ -202,7 +205,7 @@ Get-FileHash "<path-to-folder>\\b\\8b0b5899ed\\game.wasm" -Algorithm SHA256
 
 ## 5. Part 3 — Optional: DJI Goggles 3 (3D Stereo / 2D) + Wireless RC3 Setup
 
-Everything needed on the PC side (`tools\\ffmpeg.exe`, `tools\\adb.exe`, `bin\\g3_bridge_rs.exe`, and `goggles\\out\\*`) is already bundled.
+Powered by [@hambats](https://github.com/hambats)'s DJI Goggles 3 display & telemetry reverse-engineering ([`dji-goggles3-stereo-3d`](https://github.com/hambats/dji-goggles3-stereo-3d) and [`dji-fpv-remote3-gamepad`](https://github.com/hambats/dji-fpv-remote3-gamepad)). Everything needed on the PC side (`tools\\ffmpeg.exe`, `tools\\adb.exe`, `bin\\g3_bridge_rs.exe`, and `goggles\\out\\*`) is already bundled.
 
 1. **Enable Runtime Root on Goggles 3:** Use your preferred reversible runtime root tool (such as OpenDJI / OpenG3 / Tinkerglass). No permanent firmware flashing is needed — rebooting the goggles restores stock behavior.
 2. **Connect via USB-C:** Plug your DJI Goggles 3 directly into a USB 3.x port on your PC (avoid unpowered hubs) and power the goggles on.
@@ -220,7 +223,7 @@ Everything needed on the PC side (`tools\\ffmpeg.exe`, `tools\\adb.exe`, `bin\\g
 
 ## 6. Part 4 — Controller & USB FPV Radio Setup
 
-- **Wireless DJI FPV RC3:** Works automatically when bound to connected DJI Goggles 3 (Mode 2 defaults: Left Stick Y Throttle, Left Stick X Yaw `0.50x`, Right Stick Y Pitch, Right Stick X Roll).
+- **Wireless DJI FPV RC3 (via [`dji-fpv-remote3-gamepad`](https://github.com/hambats/dji-fpv-remote3-gamepad)):** Decoded directly from the DJI Goggles 3 link when your RC3 is bound (Mode 2 defaults: Left Stick Y Throttle, Left Stick X Yaw `0.50x`, Right Stick Y Pitch, Right Stick X Roll).
 - **USB FPV Radio Transmitters (RadioMaster, TBS Tango/Mambo, FrSky, EdgeTX / OpenTX) & Xbox/PS Gamepads:**
   1. Plug in your transmitter and select **USB Joystick (HID)** on the radio screen.
   2. Launch into the sim and press **`C`** to open the **Interactive Stick Calibration Wizard**.
@@ -290,6 +293,20 @@ python build_release.py --github-only
 ```
 
 - **Optional Goggles 3 ARM64 binaries:** `goggles\\build_goggles.ps1` (requires Android NDK 28+).
+
+---
+
+## 10. Credits & Related DJI Goggles 3 Projects by @hambats
+
+Created by **[@hambats](https://github.com/hambats)**, combining two core DJI Goggles 3 hardware reverse-engineering efforts with several companion FPV/AR projects:
+
+| Project | Role & Description |
+|---|---|
+| **[dji-goggles3-stereo-3d](https://github.com/hambats/dji-goggles3-stereo-3d)** | Reverse-engineering reference for driving the DJI Goggles 3 as a true per-eye stereoscopic 3D display (`VIC 1901` Half-SBS / independent L/R `1280×720`) — powers the 3D stereo stream in **Lester's Revenge**. |
+| **[dji-fpv-remote3-gamepad](https://github.com/hambats/dji-fpv-remote3-gamepad)** | DJI FPV Remote Controller 3 stick & switch packet decoder (`G3RC` / 5-Way `G3KY` / IMU `G3PO`) + DJI Goggles 3 USB gamepad bridge — powers the wireless RC3 flight controls here. |
+| **[g3ar](https://github.com/hambats/g3ar)** | AR race gates rendered live inside the DJI Goggles 3 video feed (Avata 2), with an Android companion app for runtime root & launching. |
+| **[taklens](https://github.com/hambats/taklens)** | Civilian TAK situational awareness overlay drawn directly inside DJI Goggles 3 over your live FPV feed while flying. |
+| **[purestream-java](https://github.com/hambats/purestream-java)** | Dependency-free Java live streaming server (`RTMP`/`RTMPS` publisher, `MJPEG`, LAN discovery, QR encoder). |
 """
 
 README_PORTABLE = """# Los Santos FPV Drone Simulator — Portable All-in-One Edition (`v0.1.0`)
