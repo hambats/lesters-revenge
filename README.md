@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/lesters_revenge_banner.jpg" alt="Lester's Revenge — Los Santos FPV Drone Simulator" width="100%" />
+</p>
+
 # Lester's Revenge — Los Santos FPV Drone Simulator (`v0.1.0`)
 
 Fly **500 Hz Liftoff Acro**, **Betaflight Acro/Angle**, or **Bomb War + 5-Wave Military Invasion** through Los Santos inside **WebGPU + WebAssembly**, on a standard **PC Monitor** or streamed directly in **Stereoscopic 3D (Half-SBS / VIC 1901)** / **1080p GPU-accelerated 2D** to rooted **DJI Goggles 3** with wireless **DJI FPV RC3**, USB FPV radio transmitters, XInput gamepads, or keyboard controls.

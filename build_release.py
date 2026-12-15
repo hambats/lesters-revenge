@@ -68,7 +68,11 @@ rust_port/bin/*.exe
 *.exe
 """
 
-README_GITHUB = """# Lester's Revenge — Los Santos FPV Drone Simulator (`v0.1.0`)
+README_GITHUB = """<p align="center">
+  <img src="assets/lesters_revenge_banner.jpg" alt="Lester's Revenge — Los Santos FPV Drone Simulator" width="100%" />
+</p>
+
+# Lester's Revenge — Los Santos FPV Drone Simulator (`v0.1.0`)
 
 Fly **500 Hz Liftoff Acro**, **Betaflight Acro/Angle**, or **Bomb War + 5-Wave Military Invasion** through Los Santos inside **WebGPU + WebAssembly**, on a standard **PC Monitor** or streamed directly in **Stereoscopic 3D (Half-SBS / VIC 1901)** / **1080p GPU-accelerated 2D** to rooted **DJI Goggles 3** with wireless **DJI FPV RC3**, USB FPV radio transmitters, XInput gamepads, or keyboard controls.
 
@@ -406,6 +410,12 @@ def build_github_repo(setup_exe: Path, serve_exe: Path, bridge_exe: Path, adb_fi
     (repo / "launcher").mkdir(parents=True)
     for fn in ("GTA5FpvSetup.cs", "make_icon.py", "app_icon.ico", "lesters_revenge.ico", "lester_hero.jpg"):
         shutil.copy2(ROOT / "launcher" / fn, repo / "launcher" / fn)
+
+    # README hero banner asset
+    banner_src = ROOT / "assets" / "lesters_revenge_banner.jpg"
+    if banner_src.is_file():
+        (repo / "assets").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(banner_src, repo / "assets" / "lesters_revenge_banner.jpg")
 
     # Rust source
     (repo / "rust_port").mkdir(parents=True)
