@@ -303,7 +303,8 @@ Created by **[@hambats](https://github.com/hambats)**, combining two core DJI Go
 | Project | Role & Description |
 |---|---|
 | **[dji-goggles3-stereo-3d](https://github.com/hambats/dji-goggles3-stereo-3d)** | Reverse-engineering reference for driving the DJI Goggles 3 as a true per-eye stereoscopic 3D display (`VIC 1901` Half-SBS / independent L/R `1280×720`) — powers the 3D stereo stream in **Lester's Revenge**. |
-| **[dji-fpv-remote3-gamepad](https://github.com/hambats/dji-fpv-remote3-gamepad)** | DJI FPV Remote Controller 3 stick & switch packet decoder (`G3RC` / 5-Way `G3KY` / IMU `G3PO`) + DJI Goggles 3 USB gamepad bridge — powers the wireless RC3 flight controls here. |
+| **[dji-fpv-remote3-gamepad](https://github.com/hambats/dji-fpv-remote3-gamepad)** | DJI FPV Remote Controller 3 stick & switch packet decoder (the 13-byte packet behind `G3RC`) + DJI Goggles 3 USB gamepad bridge — powers the wireless RC3 flight controls here. |
+| **[dji-goggles3-5way](https://github.com/hambats/dji-goggles3-5way)** | The goggles' 5-way stick input, cut out of this game as a reusable core: un-mirrored key reader (`G3KY`), the UI-hide preload that keeps `omc_keys` alive, a WebSocket bridge and a browser client — the same path that drives the **5-Way In-Game Settings Menu** here. |
 | **[g3ar](https://github.com/hambats/g3ar)** | AR race gates rendered live inside the DJI Goggles 3 video feed (Avata 2), with an Android companion app for runtime root & launching. |
 | **[taklens](https://github.com/hambats/taklens)** | Civilian TAK situational awareness overlay drawn directly inside DJI Goggles 3 over your live FPV feed while flying. |
 | **[purestream-java](https://github.com/hambats/purestream-java)** | Dependency-free Java live streaming server (`RTMP`/`RTMPS` publisher, `MJPEG`, LAN discovery, QR encoder). |
