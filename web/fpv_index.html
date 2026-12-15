@@ -1,0 +1,738 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Los Santos FPV Drone Simulator (GTA V + Goggles 3)</title>
+<style>
+    html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 12px monospace; overflow: hidden; }
+    #canvas, #fpv-osd { display: block; position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; }
+    #canvas { background: #000; z-index: 1; }
+    #fpv-osd { pointer-events: none; z-index: 4; }
+    @font-face { font-family: 'Chalet'; src: url('/b/8b0b5899ed/title/chalet.woff') format('woff'); }
+    #loading { position: fixed; inset: 0; background: #000; overflow: hidden; transition: opacity .8s; z-index: 5; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    .ls-eye { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+    #ls-eye-l { left: 0; width: 100vw; }
+    #ls-eye-r { left: 50vw; width: 50vw; display: none; }
+    #loading.sbs #ls-eye-l { width: 50vw; border-right: 1px solid rgba(255,255,255,0.06); box-sizing: border-box; }
+    #loading.sbs #ls-eye-r { display: block; }
+    .ls-stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; font: 12px Chalet, sans-serif; color: #fff; }
+    .ls-screens { position: absolute; inset: 0; }
+    .ls-screen { position: absolute; inset: 0; }
+    .ls-cam { position: absolute; inset: 0; perspective: 1229px; perspective-origin: 640px 360px; }
+    .ls-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; background-size: 100% 100%; }
+    .ls-logo { position: absolute; left: 95px; top: 492.5px; width: 186px; height: 186px; }
+    .ls-bars { position: absolute; right: 96px; top: 642px; display: flex; gap: 3px; }
+    .ls-bar { height: 24px; padding: 0 6px; display: flex; align-items: center; background: rgba(0, 0, 0, .706); border-radius: 2.4px; white-space: nowrap; }
+    .ls-modes { gap: 8px; }
+    .ls-modes button { display: flex; align-items: center; height: 24px; padding: 0; border: 0; background: none; color: #fff; font: 12px Chalet, sans-serif; cursor: pointer; }
+    .ls-modes button:disabled { cursor: default; }
+    .ls-modes button[hidden] { display: none; }
+    .ls-modes.ask button:not(:disabled) .ls-key { animation: ls-ask 1.2s ease-in-out infinite; }
+    @keyframes ls-ask { 50% { opacity: .35; } }
+    .ls-key { margin-left: 4px; min-width: 12px; height: 15px; padding: 0 4px; line-height: 16px; border-radius: 2px; background: #fff; color: #000; font-size: 10px; text-transform: uppercase; }
+    .ls-spin { flex: none; width: 22px; height: 22px; margin-left: 2px; background: url('/b/8b0b5899ed/title/spinner.png') center / 24px 24px no-repeat; animation: ls-spin 2s steps(60) infinite; }
+    @keyframes ls-spin { from { transform: rotate(0deg) scaleX(-1); } to { transform: rotate(-360deg) scaleX(-1); } }
+    .ls-label { text-shadow: .85px .85px 1px rgba(0, 0, 0, .45); }
+    .ls-pct { margin-left: 15px; font-variant-numeric: tabular-nums; }
+    .ls-log { position: absolute; left: 8px; right: 8px; bottom: 6px; display: flex; flex-direction: column; align-items: center; font: 10px/1.35 Consolas, monospace; color: rgba(190, 190, 190, .75); text-shadow: 0 0 2px #000, 1px 1px 1px #000; white-space: pre; pointer-events: none; }
+    .ls-console { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .ls-data { color: #6a9; }
+    .ls-bar-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .08); }
+    .ls-fill { height: 100%; width: 0; background: #7cc576; }
+    #loading.sbs #ls-eye-l .ls-logo { transform: translateX(12px); }
+    #loading.sbs #ls-eye-r .ls-logo { transform: translateX(-12px); }
+    #loading.sbs #ls-eye-l .ls-bars, #loading.sbs #ls-eye-l .ls-log { transform: translateX(6px); }
+    #loading.sbs #ls-eye-r .ls-bars, #loading.sbs #ls-eye-r .ls-log { transform: translateX(-6px); }
+    #hud { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; white-space: pre-wrap; opacity: .85; pointer-events: none; z-index: 10; }
+    #fps { position: fixed; left: 8px; top: 6px; display: none; color: #0f0; font: bold 18px/1.2 Consolas, monospace; font-variant-numeric: tabular-nums; text-shadow: 1px 1px 2px #000, 0 0 3px #000; pointer-events: none; z-index: 10; }
+</style>
+<script src="/fpv/fpv_physics.js"></script>
+<script src="/fpv/liftoff_physics.js"></script>
+<script src="/fpv/fpv_invasion.js"></script>
+<script src="/fpv/fpv_calibration.js"></script>
+<script src="/fpv/fpv_osd.js"></script>
+</head>
+<body>
+<canvas id="canvas" width="1920" height="1080" tabindex="-1"></canvas>
+<canvas id="fpv-osd" width="1920" height="1080"></canvas>
+<div id="hud"></div>
+<div id="loading">
+  <div id="ls-eye-l" class="ls-eye"><div class="ls-stage"><div class="ls-screens"></div><img class="ls-logo" src="/b/8b0b5899ed/title/logo.png" alt=""><div class="ls-bars"><div class="ls-bar ls-modes"><button data-act="back"></button><button data-act="map5"></button><button data-act="map6"></button><button data-act="sandbox"></button><button data-act="story"></button></div><div class="ls-bar"><span class="ls-label">Starting...</span><span class="ls-pct">0%</span><i class="ls-spin"></i></div></div></div><div class="ls-log"><div class="ls-data"></div><div class="ls-console"></div></div><div class="ls-bar-track"><div class="ls-fill"></div></div></div>
+  <div id="ls-eye-r" class="ls-eye"><div class="ls-stage"><div class="ls-screens"></div><img class="ls-logo" src="/b/8b0b5899ed/title/logo.png" alt=""><div class="ls-bars"><div class="ls-bar ls-modes"><button data-act="back"></button><button data-act="map5"></button><button data-act="map6"></button><button data-act="sandbox"></button><button data-act="story"></button></div><div class="ls-bar"><span class="ls-label">Starting...</span><span class="ls-pct">0%</span><i class="ls-spin"></i></div></div></div><div class="ls-log"><div class="ls-data"></div><div class="ls-console"></div></div><div class="ls-bar-track"><div class="ls-fill"></div></div></div>
+</div>
+<div id="fps"></div>
+<script type="module">
+const { SAB, clamp, applyDeadzone, normalizeRc3 } = globalThis.FpvPhysics;
+const q = new URLSearchParams(location.search);
+if (!q.has('mode')) {
+    q.set('mode', 'sandbox');
+}
+const BASE = '/b/8b0b5899ed';
+const engineMode = q.get('engine') === 'liftoff' ? 'liftoff' : 'standard';
+const bombMode = q.get('bomb') === '1';
+if (bombMode) {
+    document.title = 'Los Santos FPV Bomb Drone (GTA V + Goggles 3)';
+} else if (engineMode === 'liftoff') {
+    document.title = 'Los Santos Liftoff FPV Simulator (GTA V + Goggles 3)';
+}
+const remoteLog = q.get('log') === '1';
+const postLog = (text) => { if (remoteLog) fetch('/log', { method: 'POST', body: text }).catch(() => {}); };
+
+// SharedArrayBuffer for zero-latency UI/OSD <-> WASM camera hook communication
+const fpvSab = typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(4096) : null;
+const sabI32 = fpvSab ? new Int32Array(fpvSab) : new Int32Array(1024);
+const sabF32 = fpvSab ? new Float32Array(fpvSab) : new Float32Array(1024);
+Atomics.store(sabI32, SAB.FPV_ENABLED, 1);
+Atomics.store(sabI32, SAB.ENGINE_MODE, engineMode === 'liftoff' ? 1 : 0);
+Atomics.store(sabI32, SAB.BOMB_MODE, bombMode ? 1 : 0);
+sabF32[SAB.WAR_DRONE_HP] = 100.0;
+Atomics.store(sabI32, SAB.CFG_HOSTILE_AI, 1);
+sabF32[SAB.CFG_ENEMY_HIT_PCT] = 10.0;
+Atomics.store(sabI32, SAB.WAR_WAVE_NUM, 1);
+Atomics.store(sabI32, SAB.CFG_WANTED_OVERRIDE, -1);
+Atomics.store(sabI32, SAB.WAR_WANTED_STARS, 0);
+Atomics.store(sabI32, SAB.WAR_WANTED_FLASH, 0);
+Atomics.store(sabI32, SAB.CFG_HEADTRACK, 0);
+
+const calibration = new globalThis.FpvCalibration.CalibrationManager();
+const osdCanvas = document.getElementById('fpv-osd');
+const osd = new globalThis.FpvMenuAndOsd(osdCanvas, sabI32, sabF32, { engineMode, bombMode, calibration });
+calibration.onNotify = (msg) => osd.notify(msg);
+if (q.get('stereo') === '0') osd.setStereoMode(false);
+else if (q.get('stereo') === '1') osd.setStereoMode(true);
+
+const capsPromise = fetch('/api/capabilities', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+
+new BroadcastChannel('game-crash').onmessage = (ev) => {
+    const m = ev.data;
+    const el = document.getElementById('hud');
+    if (el) {
+        el.textContent = 'Engine stopped (' + m.kind + '): ' + m.text.split('\n')[0].slice(0, 200);
+        el.style.color = '#f96';
+    }
+};
+
+const isStereoLoad = q.get('stereo') !== '0';
+const loadingEl = document.getElementById('loading');
+if (isStereoLoad && loadingEl) loadingEl.classList.add('sbs');
+
+// Title loading slideshow (from playgta5 index.html) with true Half-SBS Stereoscopic 3D depth layers
+let stopTitle = () => {};
+{
+    const eyeRoots = isStereoLoad
+        ? [{ root: document.getElementById('ls-eye-l'), sign: +1 }, { root: document.getElementById('ls-eye-r'), sign: -1 }]
+        : [{ root: document.getElementById('ls-eye-l'), sign: 0 }];
+    const stages = [...document.querySelectorAll('.ls-stage')];
+    const holders = eyeRoots.map((e) => ({ sign: e.sign, holder: e.root.querySelector('.ls-screens') }));
+    const fit = () => {
+        const s = Math.min(innerWidth / 1280, innerHeight / 720);
+        if (isStereoLoad) {
+            const tx = (innerWidth * 0.5 - 640 * s) * 0.5;
+            const ty = (innerHeight - 720 * s) * 0.5;
+            for (const st of stages) st.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + (0.5 * s) + ',' + s + ')';
+        } else {
+            const tx = (innerWidth - 1280 * s) * 0.5;
+            const ty = (innerHeight - 720 * s) * 0.5;
+            stages[0].style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+        }
+    };
+    fit();
+    addEventListener('resize', fit);
+    const L = (tex, w, h, x, y, yr, to, depthPx = null, sc = 1.0, fullUrl = null) => ({ tex, w, h, x, y, yr, to, depthPx, sc, fullUrl });
+    const FP = (file, depthPx, to) => L(file, 1280, 720, 0, 0, -1.5, to, depthPx, 1.045, '/fpv/art/' + file);
+    const BG = (n, yr, to, x = 98) => L('ls' + n + '_background', 1024, 512, x, 95, yr, to);
+    const FG = (n, name, w, h, x, y, toX, yr = 0) => L('ls' + n + '_' + name, w, h, x, y, yr, { x: toX });
+    const SCREENS = [
+        [
+            FP('lester_l0_sky.webp',   -12, { x: -16, yr: 1.5, xr: 0.8 }),
+            FP('lester_l1_cabin.webp',  -2, { x:  -5, yr: 1.0, xr: 0.5 }),
+            FP('lester_l2_pilot.webp',  +9, { x: +10, yr: 0.4, xr: 0.2 }),
+            FP('lester_l3_pop.webp',   +16, { x: +18, yr: -0.4, xr: -0.2 }),
+        ],
+        [L('beach_bg', 1024, 512, 98, 95, 20, { yr: -6, xr: 5 }), L('beach_fg', 343, 629, 480, 95, 0, { x: 720 })],
+        [BG(0, 7, { yr: -7 }), FG(0, 'foreground', 299, 599, 360, 140, 560, 7)],
+        [BG(1, 6, { yr: -12 }), FG(1, 'foreground', 503, 206, 300, 465, 480), FG(1, 'foreground_franklin', 368, 588, 440, 140, 745)],
+        [BG(2, 7, { yr: -5, xr: 5 }), FG(2, 'foreground', 311, 558, 745, 200, 450), FG(2, 'foreground_chop', 320, 512, 640, 260, 310)],
+        [BG(3, 12, { yr: -4 }, 110), FG(3, 'foreground', 412, 609, 440, 120, 730)],
+        [BG(4, 7, { yr: -4, xr: 5 }), FG(4, 'foreground', 251, 643, 400, 85, 250)],
+        [BG(5, 7, { yr: -6 }), FG(5, 'foreground', 389, 640, 450, 95, 700)],
+        [BG(12, 6, { yr: -4 }), FG(12, 'foreground_michael', 462, 677, 345, 42, 220)],
+    ];
+    let order = [0, ...([1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - 0.5))];
+    const cubicInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2);
+    const slide = (s, x) => {
+        s.el.style.transform = 'translateX(' + x + 'px)';
+        for (const c of s.cams) c.style.perspectiveOrigin = (640 - x) + 'px 360px';
+    };
+    const place = (l, x, yr, xr) => {
+        const scStr = l.sc && l.sc !== 1 ? ' scale(' + l.sc + ')' : '';
+        l.el.style.transform = 'translate3d(' + (x + l.stereoDx) + 'px,' + l.y + 'px,0) rotateY(' + -yr + 'deg) rotateX(' + -xr + 'deg)' + scStr;
+    };
+    const prepare = (i) => {
+        const layers = SCREENS[order[i]].map((d) => ({ ...d, img: Object.assign(new Image(), { src: d.fullUrl || (BASE + '/title/art/' + d.tex + '.webp') }) }));
+        return Promise.all(layers.map((l) => l.img.decode().catch(() => {}))).then(() => layers);
+    };
+    let activeList = [], leavingList = [], index = 0, alt = -1, timer = 0, raf = 0, stopped = false;
+    const show = (defs) => {
+        const now = performance.now();
+        alt = alt <= 0 ? 1 : -1;
+        for (let hi = 0; hi < holders.length; hi++) {
+            const hObj = holders[hi];
+            const el = document.createElement('div');
+            el.className = 'ls-screen';
+            const cams = [];
+            const s = { el, slideFrom: alt * 1280, start: now, settled: 0, cams, layers: defs.map((d, li) => {
+                const cam = document.createElement('div'), e = document.createElement('div');
+                cam.className = 'ls-cam'; e.className = 'ls-layer';
+                e.style.width = d.w + 'px'; e.style.height = d.h + 'px';
+                if (d.sc && d.sc !== 1) e.style.transformOrigin = 'center center';
+                e.style.backgroundImage = 'url(' + d.img.src + ')';
+                cam.appendChild(e); el.appendChild(cam); cams.push(cam);
+                const depthPx = (d.depthPx !== null && d.depthPx !== undefined) ? d.depthPx : (li === 0 ? -4 : (10 + (li - 1) * 4));
+                return { el: e, y: d.y, sc: d.sc || 1.0, stereoDx: hObj.sign * depthPx, x0: d.x, yr0: d.yr, xr0: 0, x1: d.to.x ?? d.x, yr1: d.to.yr ?? d.yr, xr1: d.to.xr ?? 0 };
+            }) };
+            for (const l of s.layers) place(l, l.x0, l.yr0, l.xr0);
+            slide(s, s.slideFrom); hObj.holder.appendChild(el);
+            if (leavingList[hi]) leavingList[hi].el.remove();
+            leavingList[hi] = activeList[hi] || null;
+            if (leavingList[hi]) { leavingList[hi].slideFrom = 0; leavingList[hi].slideTo = -alt * 1280; leavingList[hi].start = now; }
+            activeList[hi] = s; s.slideTo = 0;
+        }
+    };
+    const tick = (now) => {
+        for (let hi = 0; hi < holders.length; hi++) {
+            for (const kind of [leavingList, activeList]) {
+                const s = kind[hi];
+                if (!s) continue;
+                const p = Math.min(1, (now - s.start) / 850);
+                if (p < 1 || !s.slid) { slide(s, s.slideFrom + (s.slideTo - s.slideFrom) * cubicInOut(p)); s.slid = p === 1; }
+                if (kind === activeList && p === 1 && !s.settled) s.settled = now;
+                if (s.settled) {
+                    const q = Math.min(1, (now - s.settled) / 42000);
+                    for (const l of s.layers) place(l, l.x0 + (l.x1 - l.x0) * q, l.yr0 + (l.yr1 - l.yr0) * q, l.xr0 + (l.xr1 - l.xr0) * q);
+                }
+                if (kind === leavingList && p === 1) { s.el.remove(); leavingList[hi] = null; }
+            }
+        }
+        if (!stopped) raf = requestAnimationFrame(tick);
+    };
+    let next = capsPromise.then((caps) => {
+        if (caps && caps.hasCustomLoadingArt === false) {
+            order = [1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - 0.5);
+        }
+        return prepare(0);
+    });
+    const cycle = () => next.then((defs) => { if (!stopped) { show(defs); index = (index + 1) % order.length; next = prepare(index); timer = setTimeout(cycle, 14000); } });
+    timer = setTimeout(cycle, 300);
+    raf = requestAnimationFrame(tick);
+    stopTitle = () => { stopped = true; clearTimeout(timer); cancelAnimationFrame(raf); };
+}
+
+// Start mode defaults to Sandbox GTA V Map (2), or GTA VI Map (3) if ?map=env_test
+let startMode = q.get('mode') === 'story' ? 1 : (q.get('map') === 'env_test' ? 3 : 2);
+let startModeWord = null, startCommitted = false, pickingMap = false, waitingChoice = false;
+const ACTS = {
+    back: ['Back', 'Backspace', ['Backspace']],
+    map5: ['GTA V Map', '5', ['Digit5', 'Numpad5']],
+    map6: ['GTA VI Map', '6', ['Digit6', 'Numpad6']],
+    sandbox: ['Sandbox Mode', 'Space', ['Space']],
+    story: ['Story Mode', 'Enter', ['Enter', 'NumpadEnter']],
+};
+const LOADING = {
+    1: 'Loading Story Mode',
+    2: bombMode ? 'Loading Los Santos — FPV Bomb Drone' : (engineMode === 'liftoff' ? 'Loading Los Santos — Liftoff FPV Engine' : 'Loading Los Santos FPV (GTA V Map)'),
+    3: 'Loading FPV Test Map (GTA VI Map)',
+};
+const activeEyeSelector = isStereoLoad ? '.ls-eye' : '#ls-eye-l';
+const modesEls = [...document.querySelectorAll(activeEyeSelector + ' .ls-modes')];
+const isMode = (act) => act === 'story' || act === 'sandbox';
+const showModes = () => {
+    for (const mEl of modesEls) {
+        for (const b of mEl.querySelectorAll('button')) {
+            const act = b.dataset.act, loading = !pickingMap && (act === 'story' ? startMode === 1 : act === 'sandbox' && startMode >= 2);
+            const text = document.createElement('span'), icon = document.createElement(loading ? 'i' : 'span');
+            text.textContent = loading ? LOADING[startMode] : ACTS[act][0];
+            icon.className = loading ? 'ls-spin' : 'ls-key';
+            icon.textContent = loading ? '' : ACTS[act][1];
+            b.replaceChildren(text, icon);
+            b.style.order = loading ? 1 : 0; b.disabled = startCommitted;
+            b.hidden = startCommitted ? !loading : pickingMap === isMode(act);
+            b.classList.toggle('chosen', loading);
+        }
+        if (startMode) mEl.classList.remove('ask');
+    }
+};
+const choose = (m) => { pickingMap = false; startMode = m; if (startModeWord) Atomics.store(startModeWord, 0, m); showModes(); };
+const act = (a) => {
+    if (startCommitted) return;
+    if (a === 'story') choose(1);
+    else if (a === 'map5') choose(2);
+    else if (a === 'map6') choose(3);
+    else { pickingMap = a === 'sandbox'; showModes(); }
+};
+for (const mEl of modesEls) {
+    mEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.hidden) act(b.dataset.act); });
+}
+showModes();
+
+// Loading progress handler (mirrored across stereo eyes)
+{
+    const loading = document.getElementById('loading');
+    const fills = [...document.querySelectorAll(activeEyeSelector + ' .ls-fill')];
+    const labels = [...document.querySelectorAll(activeEyeSelector + ' .ls-label')];
+    const pcts = [...document.querySelectorAll(activeEyeSelector + ' .ls-pct')];
+    const consoles = [...document.querySelectorAll(activeEyeSelector + ' .ls-console')];
+    const datas = [...document.querySelectorAll(activeEyeSelector + ' .ls-data')];
+    const setText = (arr, txt, col) => { for (const el of arr) { el.textContent = txt; if (col) el.style.color = col; } };
+    let target = 0, shown = 0, ready = false, dirty = false, loadingGone = false;
+    let lastLine = '';
+    let dataBytes = 0;
+    const bc = new BroadcastChannel('game-progress');
+    bc.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.dl) { dataBytes += m.dl; setText(datas, 'Game data: ' + (dataBytes / 1048576 | 0) + ' MB'); return; }
+        if (m.lines && !loadingGone && m.lines.length) { lastLine = m.lines[m.lines.length - 1]; dirty = true; return; }
+        if (m.gpuLost) { document.getElementById('hud').textContent = 'WebGPU device lost: ' + m.gpuLost; return; }
+        if (m.error) { setText(labels, m.error, '#e66'); return; }
+        if (m.pct > target) { target = m.pct; if (m.label) setText(labels, m.label); }
+        if (m.commit) { startCommitted = true; if (m.mode) startMode = m.mode; showModes(); }
+        if (m.compiling !== undefined) { setText(labels, 'Compiling WebGPU Shaders'); target = Math.max(target, 99); }
+        if (m.world && !ready) {
+            ready = true;
+            Atomics.store(sabI32, SAB.WORLD_READY, 1);
+            Atomics.store(sabI32, SAB.CMD_TIME_HOUR, osd.timeHour);
+            Atomics.store(sabI32, SAB.CMD_TIME_MIN, osd.timeMin);
+            Atomics.add(sabI32, SAB.CMD_TIME_SEQ, 1);
+            Atomics.store(sabI32, SAB.CMD_HIDE_HUD_ON, 1);
+            Atomics.add(sabI32, SAB.CMD_HIDE_HUD_SEQ, 1);
+            osd.teleportSpot(osd.spotIdx);
+            loading.classList.add('done');
+            loadingGone = true;
+            setTimeout(() => { stopTitle(); loading.remove(); }, 900);
+        }
+    };
+    setInterval(() => {
+        if (dirty) { dirty = false; setText(consoles, lastLine); }
+        if (shown < target) {
+            shown = Math.min(target, shown + Math.max(0.2, (target - shown) * 0.12));
+            for (const f of fills) f.style.width = shown.toFixed(1) + '%';
+            setText(pcts, Math.round(shown) + '%');
+        }
+        if (ready && !loadingGone) {
+            for (const f of fills) f.style.width = '100%';
+            setText(pcts, '100%');
+        }
+    }, 50);
+}
+
+const canvas = document.getElementById('canvas');
+const hud = document.getElementById('hud');
+let lowMemory = false, startSize = [1920, 1080], wantSize = () => [1920, 1080];
+
+if (!crossOriginIsolated) {
+    for (const el of document.querySelectorAll('.ls-label')) {
+        el.textContent = 'Page requires COOP/COEP headers via serve_fpv.py';
+        el.style.color = '#e66';
+    }
+} else {
+    const offscreen = canvas.transferControlToOffscreen();
+    // Graphics presets + AMD FidelityFX RCAS upscaling (ultrafps=540p, fast=720p, balanced/fsr900=900p, fidelity/ultra=1080p)
+    const gfxMode = q.get('gfx') || 'fast';
+    lowMemory = q.get('low') === '1';
+    const FPV_FAST_ARGS = ['-shadowQuality=-1', '-grassQuality=0', '-reflectionQuality=0', '-particleQuality=0', '-pedVariety=0', '-vehicleVariety=0', '-cityDensity=0', '-lodScale=0', '-pedLodBias=0', '-vehicleLodBias=0'];
+    const FPV_BOMB_ARGS = ['-shadowQuality=-1', '-grassQuality=0', '-reflectionQuality=0'];
+    const FPV_BALANCED_ARGS = ['-shadowQuality=0', '-grassQuality=0', '-reflectionQuality=0', '-pedVariety=0', '-vehicleVariety=0'];
+    const FPV_FIDELITY_ARGS = ['-grassQuality=0'];
+    const LOW_ARGS = ['-textureQuality=0', ...FPV_FAST_ARGS];
+    const gfxArgs = lowMemory
+        ? LOW_ARGS
+        : (bombMode && gfxMode === 'fast')
+            ? FPV_BOMB_ARGS
+            : (gfxMode === 'ultra')
+                ? []
+                : (gfxMode === 'fidelity' || gfxMode === 'fsr900')
+                    ? FPV_FIDELITY_ARGS
+                    : (gfxMode === 'balanced')
+                        ? FPV_BALANCED_ARGS
+                        : FPV_FAST_ARGS;
+    const cores = +(q.get('cores') || 0) || Math.min(8, navigator.hardwareConcurrency || 8);
+    const forced = /^(\d+)x(\d+)$/.exec(q.get('res') || '');
+    wantSize = () => {
+        if (forced) return [+forced[1], +forced[2]];
+        if (gfxMode === 'ultrafps') return [960, 540];
+        if (gfxMode === 'fast') return [1280, 720];
+        if (gfxMode === 'balanced' || gfxMode === 'fsr900') return [1600, 900];
+        if (gfxMode === 'fidelity' || gfxMode === 'ultra' || q.get('fixed') === '1') return [1920, 1080];
+        const sc = Math.max(0.5, Math.min(1.5, +(q.get('scale') || 1)));
+        const w = Math.min(1920, Math.round(innerWidth * devicePixelRatio * sc / 2) * 2);
+        const h = Math.min(1080, Math.round(innerHeight * devicePixelRatio * sc / 2) * 2);
+        return [Math.max(1280, w), Math.max(720, h)];
+    };
+    startSize = wantSize();
+
+    setInterval(() => {}, 1); // Chrome high-res wait timer hint (preserves 60-90 fps frame pacing)
+    const worker = new Worker(BASE + '/loader.js');
+    worker.onmessage = (ev) => {
+        if (ev.data.hud) hud.textContent = ev.data.hud;
+        if (ev.data.input) installInput(ev.data.input.memory, ev.data.input.block);
+        if (ev.data.audio) { audioPending = ev.data.audio; tryStartAudio(); }
+    };
+    worker.onerror = (e) => { hud.textContent = 'worker error: ' + e.message; };
+    worker.postMessage({
+        canvas: offscreen,
+        base: BASE,
+        engine: engineMode,
+        bomb: bombMode,
+        fpvSab,
+        args: [
+            '-rootdir=/game/', ...(q.get('nogpu') ? [] : ['-wgpu']),
+            '-nodisplaycalibration', '-noSocialClub', '-pc:nosocialclub', '-nonetwork', '-output',
+            '-width=' + startSize[0], '-height=' + startSize[1], '-forceResolution',
+            '-Script_all=warning', '-replay_all=warning', '-fastscriptcore',
+            '-frameLimit=' + (q.get('fps') === '30' ? 2 : q.get('fps') === '0' ? 0 : 1),
+            ...gfxArgs,
+            ...(q.get('args') || '').split(',').filter(Boolean),
+        ],
+        cores,
+        slots: +(q.get('slots') || 0),
+        lowMemory,
+        remoteLog,
+    }, [offscreen]);
+}
+
+// Engine AudioWorklet setup
+let audioPending = null, audioGesture = false, audioStarted = false;
+function tryStartAudio() {
+    if (!audioPending || !audioGesture || audioStarted) return;
+    audioStarted = true;
+    (async () => {
+        try {
+            const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+            await ctx.audioWorklet.addModule(BASE + '/audio-worklet.js');
+            const node = new AudioWorkletNode(ctx, 'game-audio', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: audioPending });
+            node.connect(ctx.destination);
+            await ctx.resume();
+        } catch (e) { audioStarted = false; }
+    })();
+}
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { audioGesture = true; tryStartAudio(); osd.audio.resume(); }, { capture: true });
+
+// ---- Input System: Wireless G3 RC3 + G3 5-Way Joystick + USB Pad + Keyboard ----
+let rc3Live = { active: false, lastMs: 0, t: 0, y: 0, p: 0, r: 0, arm: false, idleB10: -1, resetHeld: false };
+let kbArm = false;
+let kbHeld = new Set();
+
+// WebSocket connection to g3_bridge.py (:8756) for G3KY (5-way joystick) & G3RC (wireless RC3)
+{
+    const wsPort = q.get('ws') || '8756';
+    let liveWs = null;
+    let poseOrigin = null;
+    let lastRecenterSeq = Atomics.load(sabI32, SAB.CMD_POSE_RECENTER_SEQ);
+    const wrap180 = (d) => ((d + 540) % 360) - 180;
+    osd.onStereoChange = (enabled) => {
+        if (liveWs && liveWs.readyState === 1) {
+            try { liveWs.send(JSON.stringify({ type: 'stereo', enabled: !!enabled })); } catch (_) {}
+        }
+    };
+    function connectWs() {
+        try {
+            const ws = new WebSocket(`ws://127.0.0.1:${wsPort}`);
+            liveWs = ws;
+            ws.onopen = () => {
+                try { ws.send(JSON.stringify({ type: 'stereo', enabled: !!osd.stereoMode })); } catch (_) {}
+            };
+            ws.onmessage = (ev) => {
+                try {
+                    const m = JSON.parse(ev.data);
+                    if (m.type === 'key') {
+                        osd.handleKeyCode(m.code | 0);
+                    } else if (m.type === 'pose' && Number.isFinite(m.yaw) && Number.isFinite(m.pitch)) {
+                        const rSeq = Atomics.load(sabI32, SAB.CMD_POSE_RECENTER_SEQ);
+                        if (!poseOrigin || rSeq !== lastRecenterSeq) {
+                            lastRecenterSeq = rSeq;
+                            poseOrigin = { yaw: m.yaw, pitch: m.pitch, roll: m.roll || 0 };
+                        }
+                        sabF32[SAB.POSE_YAW_DEG] = wrap180(m.yaw - poseOrigin.yaw);
+                        sabF32[SAB.POSE_PITCH_DEG] = Math.max(-70, Math.min(70, m.pitch - poseOrigin.pitch));
+                        sabF32[SAB.POSE_ROLL_DEG] = wrap180((m.roll || 0) - poseOrigin.roll);
+                    } else if (m.type === 'rc3' && Array.isArray(m.ch)) {
+                        const mode = Atomics.load(sabI32, SAB.CFG_STICK_MODE);
+                        const st = calibration.mapRc3(m.ch, m.b10, m.b12, mode);
+                        rc3Live.t = st.t; rc3Live.y = st.y; rc3Live.p = st.p; rc3Live.r = st.r;
+                        rc3Live.lastMs = performance.now();
+                        rc3Live.active = true;
+                        rc3Live.arm = !!st.arm;
+                        if (st.reset && !rc3Live.resetHeld) {
+                            rc3Live.resetHeld = true;
+                            Atomics.add(sabI32, SAB.CMD_RESET_SEQ, 1);
+                            osd.notify('QUAD RESET (RC3)');
+                        } else if (!st.reset) {
+                            rc3Live.resetHeld = false;
+                        }
+                    }
+                } catch (_) {}
+            };
+            ws.onclose = () => setTimeout(connectWs, 1500);
+            ws.onerror = () => { try { ws.close(); } catch (_) {} };
+        } catch (_) { setTimeout(connectWs, 2000); }
+    }
+    connectWs();
+}
+
+// Keyboard + Menu bindings
+addEventListener('keydown', (e) => {
+    kbHeld.add(e.code);
+    if (e.code === 'KeyM' || e.code === 'Tab') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (calibration.wizard.active) calibration.closeWizard();
+        osd.handleKeyCode(28); // Enter/Click toggles 5-way menu
+        return;
+    }
+    if (e.code === 'KeyC') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (calibration.wizard.active) {
+            calibration.closeWizard();
+        } else {
+            osd.menuOpen = false;
+            calibration.startWizard();
+        }
+        return;
+    }
+    if (e.code === 'KeyB' && engineMode === 'liftoff' && Atomics.load(sabI32, SAB.WORLD_READY)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Atomics.add(sabI32, SAB.CMD_RECHARGE_SEQ, 1);
+        osd.notify('BATTERY RECHARGED 4.20V/C');
+        return;
+    }
+    if (e.code === 'KeyE' && bombMode && Atomics.load(sabI32, SAB.WORLD_READY) && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Atomics.add(sabI32, SAB.CMD_DETONATE_SEQ, 1);
+        return;
+    }
+    if (e.code === 'KeyT' && bombMode && Atomics.load(sabI32, SAB.WORLD_READY) && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Atomics.add(sabI32, SAB.CMD_SPAWN_TANK_SEQ, 1);
+        osd.notify('DEPLOYING ARMORED COLUMN...');
+        return;
+    }
+    if (e.code === 'KeyN' && bombMode && Atomics.load(sabI32, SAB.WORLD_READY) && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Atomics.add(sabI32, SAB.CMD_NEXT_WAVE_SEQ, 1);
+        osd.notify('ESCALATING INVASION WAVE...');
+        return;
+    }
+    if ((e.code === 'Equal' || e.code === 'Minus' || e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') && Atomics.load(sabI32, SAB.WORLD_READY) && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const dir = (e.code === 'Equal' || e.code === 'NumpadAdd') ? 1 : -1;
+        const curOv = Atomics.load(sabI32, SAB.CFG_WANTED_OVERRIDE);
+        const curStars = Atomics.load(sabI32, SAB.WAR_WANTED_STARS) || 0;
+        const base = curOv >= 0 ? curOv : curStars;
+        const next = Math.max(0, Math.min(5, base + dir));
+        Atomics.store(sabI32, SAB.CFG_WANTED_OVERRIDE, next);
+        Atomics.add(sabI32, SAB.CMD_WANTED_SEQ, 1);
+        osd.notify(next > 0 ? ('WANTED: ' + '★'.repeat(next) + '☆'.repeat(5 - next)) : 'WANTED CLEARED (USE MENU FOR AUTO)');
+        return;
+    }
+    if (e.code === 'F8') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const next = 1 - Atomics.load(sabI32, SAB.FPV_ENABLED);
+        Atomics.store(sabI32, SAB.FPV_ENABLED, next);
+        osd.notify(next ? 'FPV DRONE MODE' : 'GTA V FREE CAM / PED MODE');
+        return;
+    }
+    if (e.code === 'KeyR' && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        Atomics.add(sabI32, SAB.CMD_RESET_SEQ, 1);
+        osd.notify('QUAD RESET');
+        return;
+    }
+    if (e.code === 'Space' && Atomics.load(sabI32, SAB.WORLD_READY) && Atomics.load(sabI32, SAB.FPV_ENABLED) && !calibration.wizard.active) {
+        if (!e.repeat) {
+            kbArm = !kbArm;
+        }
+        e.preventDefault(); e.stopImmediatePropagation();
+        return;
+    }
+    if (osd.menuOpen || calibration.wizard.active) {
+        const map = { ArrowUp: 103, ArrowDown: 108, ArrowLeft: 105, ArrowRight: 106, Enter: 28, Escape: 158, Backspace: 158 };
+        if (map[e.code] !== undefined) {
+            e.preventDefault(); e.stopImmediatePropagation();
+            osd.handleKeyCode(map[e.code]);
+            return;
+        }
+    }
+}, { capture: true });
+
+addEventListener('keyup', (e) => {
+    kbHeld.delete(e.code);
+}, { capture: true });
+
+// 100 Hz stick poll + 60 Hz capped OSD render loop
+let kbThr = 0.0;
+let lastLoopMs = performance.now();
+let lastOsdRenderMs = 0;
+function pollAndRender() {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastLoopMs) * 0.001));
+    lastLoopMs = now;
+
+    // Keyboard throttle ramp (W = up, S = down, X/Z = 0% kill)
+    const up = kbHeld.has('KeyW') ? 1 : 0;
+    const dn = kbHeld.has('KeyS') ? 1 : 0;
+    if (kbHeld.has('KeyZ') || kbHeld.has('KeyX')) kbThr = 0;
+    else kbThr = clamp(kbThr + (up - dn) * dt * 0.75, 0, 1);
+
+    const kbYaw   = (kbHeld.has('KeyD') ? 1 : 0) - (kbHeld.has('KeyA') ? 1 : 0);
+    const kbPitch = (kbHeld.has('ArrowUp') || kbHeld.has('KeyI') ? 1 : 0) - (kbHeld.has('ArrowDown') || kbHeld.has('KeyK') ? 1 : 0);
+    const kbRoll  = (kbHeld.has('ArrowRight') || kbHeld.has('KeyL') ? 1 : 0) - (kbHeld.has('ArrowLeft') || kbHeld.has('KeyJ') ? 1 : 0);
+    const kbActive = kbHeld.size > 0 || kbThr > 0.01 || kbArm;
+
+    let padFound = false;
+    let padT = 0, padY = 0, padP = 0, padR = 0, padArm = false;
+    const stickMode = Atomics.load(sabI32, SAB.CFG_STICK_MODE);
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+        if (!gp || !gp.connected) continue;
+        const st = calibration.mapGamepad(gp, stickMode, kbArm);
+        padT = st.t; padY = st.y; padP = st.p; padR = st.r; padArm = st.arm;
+        if (st.reset && !rc3Live.resetHeld) {
+            rc3Live.resetHeld = true;
+            Atomics.add(sabI32, SAB.CMD_RESET_SEQ, 1);
+            osd.notify('QUAD RESET (PAD)');
+        } else if (!st.reset) {
+            rc3Live.resetHeld = false;
+        }
+        padFound = true;
+        break;
+    }
+
+    if (rc3Live.active && (now - rc3Live.lastMs) < 1000) {
+        sabF32[SAB.STICK_T] = rc3Live.t;
+        sabF32[SAB.STICK_Y] = rc3Live.y;
+        sabF32[SAB.STICK_P] = rc3Live.p;
+        sabF32[SAB.STICK_R] = rc3Live.r;
+        Atomics.store(sabI32, SAB.ARMED_CMD, rc3Live.arm ? 1 : 0);
+        Atomics.store(sabI32, SAB.INPUT_SOURCE, 1);
+    } else if (padFound) {
+        sabF32[SAB.STICK_T] = padT;
+        sabF32[SAB.STICK_Y] = padY;
+        sabF32[SAB.STICK_P] = padP;
+        sabF32[SAB.STICK_R] = padR;
+        Atomics.store(sabI32, SAB.ARMED_CMD, padArm ? 1 : 0);
+        Atomics.store(sabI32, SAB.INPUT_SOURCE, 2);
+    } else {
+        sabF32[SAB.STICK_T] = kbThr;
+        sabF32[SAB.STICK_Y] = kbYaw;
+        sabF32[SAB.STICK_P] = kbPitch;
+        sabF32[SAB.STICK_R] = kbRoll;
+        Atomics.store(sabI32, SAB.ARMED_CMD, kbArm ? 1 : 0);
+        Atomics.store(sabI32, SAB.INPUT_SOURCE, kbActive ? 3 : 0);
+    }
+
+    if (now - lastOsdRenderMs >= 16.0) {
+        lastOsdRenderMs = now;
+        osd.render();
+    }
+    requestAnimationFrame(pollAndRender);
+}
+requestAnimationFrame(pollAndRender);
+
+// Automated FPS benchmark harness when ?bench=1 is passed
+if (q.get('bench') === '1') {
+    const tStart = performance.now();
+    let benchActive = false;
+    const gpuFpsSamples = [];
+    let benchSampling = false;
+    new BroadcastChannel('game-fps').onmessage = (ev) => {
+        if (benchSampling && ev.data && typeof ev.data.fps === 'number' && Number.isFinite(ev.data.fps)) {
+            gpuFpsSamples.push(+ev.data.fps.toFixed(1));
+        }
+    };
+    const waitReady = setInterval(() => {
+        if (Atomics.load(sabI32, SAB.WORLD_READY) !== 1 || Atomics.load(sabI32, SAB.TEL_ACTIVE) !== 1) return;
+        if (benchActive) return;
+        benchActive = true;
+        clearInterval(waitReady);
+        const loadSec = +((performance.now() - tStart) / 1000.0).toFixed(2);
+        // Move to Downtown Towers (spot 1) for realistic city skyline GPU/CPU load
+        osd.teleportSpot(1);
+        setTimeout(() => {
+            kbArm = true;
+            kbThr = 0.42;
+            benchSampling = true;
+            const samples = [];
+            const tSample = setInterval(() => {
+                const fps = +(sabF32[SAB.TEL_WASM_FPS] || 0).toFixed(1);
+                if (fps > 0 && Number.isFinite(fps)) samples.push(fps);
+                if (samples.length >= 40) {
+                    clearInterval(tSample);
+                    benchSampling = false;
+                    kbArm = false;
+                    const sorted = [...samples].sort((a, b) => a - b);
+                    const sum = samples.reduce((a, b) => a + b, 0);
+                    const gpuAvgFps = gpuFpsSamples.length
+                        ? +(gpuFpsSamples.reduce((a, b) => a + b, 0) / gpuFpsSamples.length).toFixed(1)
+                        : 0;
+                    const payload = {
+                        ok: true,
+                        loadSec,
+                        avgFps: +(sum / samples.length).toFixed(1),
+                        gpuAvgFps,
+                        medianFps: sorted[Math.floor(sorted.length / 2)],
+                        p10Fps: sorted[Math.max(0, Math.floor(sorted.length * 0.10))],
+                        minFps: sorted[0],
+                        maxFps: sorted[sorted.length - 1],
+                        samples,
+                        gpuFpsSamples,
+                        gfx: q.get('gfx') || 'fast',
+                        res: startSize[0] + 'x' + startSize[1],
+                        slots: +(q.get('slots') || 0) || 3,
+                        engine: engineMode,
+                    };
+                    fetch('/api/bench', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    }).catch(() => {});
+                }
+            }, 250);
+        }, 4000);
+    }, 200);
+}
+
+// ---- Original Emscripten WasmInputBlock wiring ----
+const VK = {
+    Backspace: 0x08, Tab: 0x09, Enter: 0x0D, Pause: 0x13, CapsLock: 0x14, Escape: 0x1B, Space: 0x20, PageUp: 0x21, PageDown: 0x22,
+    End: 0x23, Home: 0x24, ArrowLeft: 0x25, ArrowUp: 0x26, ArrowRight: 0x27, ArrowDown: 0x28, Delete: 0x2E,
+    ShiftLeft: 0xA0, ShiftRight: 0xA1, ControlLeft: 0xA2, ControlRight: 0xA3, AltLeft: 0xA4, AltRight: 0xA5,
+};
+for (let i = 0; i < 10; i++) { VK['Digit' + i] = 0x30 + i; VK['Numpad' + i] = 0x60 + i; }
+for (let i = 0; i < 26; i++) VK['Key' + String.fromCharCode(65 + i)] = 0x41 + i;
+
+function installInput(memory, block) {
+    const keys = new Uint8Array(memory.buffer, block, 256);
+    const w = new Int32Array(memory.buffer, block + 256, 10);
+    const ext = new Int32Array(memory.buffer, block + 424, 4);
+    startModeWord = new Int32Array(memory.buffer, block + 440, 1);
+    if (startMode) Atomics.store(startModeWord, 0, startMode);
+    Atomics.store(ext, 2, startSize[0]);
+    Atomics.store(ext, 3, startSize[1]);
+    Atomics.store(w, 6, 1); // FOCUS = 1
+
+    const pass = () => Atomics.load(sabI32, SAB.FPV_ENABLED) === 0 || !Atomics.load(sabI32, SAB.WORLD_READY);
+    addEventListener('keydown', (e) => {
+        if (!pass()) return;
+        const vk = VK[e.code];
+        if (vk) Atomics.store(keys, vk, 0x80);
+    });
+    addEventListener('keyup', (e) => {
+        const vk = VK[e.code];
+        if (vk) Atomics.store(keys, vk, 0);
+    });
+    addEventListener('blur', () => { for (let i = 0; i < 256; i++) Atomics.store(keys, i, 0); });
+}
+</script>
+</body>
+</html>

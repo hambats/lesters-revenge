@@ -1,0 +1,18 @@
+# Build artifacts & local state
+dist/
+data/
+patched/
+playgta5/
+chrome_profile*/
+logs/
+tools/
+calibration.json
+profiles*.json
+*.pdb
+*.tmp
+__pycache__/
+*.pyc
+rust_port/target/
+rust_port/target_bin/
+rust_port/bin/*.exe
+*.exe

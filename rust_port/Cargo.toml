@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fpv_core",
+    "crates/g3_bridge_rs",
+    "crates/serve_fpv_rs",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
